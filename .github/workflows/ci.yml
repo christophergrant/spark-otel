@@ -1,0 +1,170 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  scala-tests:
+    name: Scala Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: sbt
+      - name: Run Scala test suite
+        run: make test-jvm
+
+  python-tests:
+    name: Python Tests (${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pytest grpcio
+      - name: Run Python test suite
+        run: python -m pytest tests/ -v
+
+  python-local-integration:
+    name: Python Local Integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: sbt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Build listener assembly
+        run: make assembly-jvm
+      - name: Install Python integration dependencies
+        working-directory: python
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pytest grpcio pyspark
+      - name: Run local Python integration suite
+        working-directory: python
+        run: python -m pytest tests/test_local_integration.py -v
+
+  python-package-smoke:
+    name: Python Package Smoke
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install build twine
+      - name: Build Python distributions
+        run: |
+          python -m build
+          cd packages/databricks_serverless_startup
+          python -m build
+      - name: Check distributions
+        run: |
+          twine check dist/*
+          twine check packages/databricks_serverless_startup/dist/*
+      - name: Verify startup wheel smoke path
+        env:
+          PYSPARK_OTEL_SERVERLESS_STARTUP_DISABLED: "1"
+        run: |
+          python - <<'PY'
+          import glob
+          import subprocess
+          import tempfile
+          import venv
+          import zipfile
+          from pathlib import Path
+
+          main_wheel = sorted(glob.glob("dist/pyspark_otel-*.whl"))[-1]
+          startup_wheel = sorted(
+              glob.glob("packages/databricks_serverless_startup/dist/databricks_serverless_otel_startup-*.whl")
+          )[-1]
+
+          with zipfile.ZipFile(startup_wheel) as archive:
+              assert "databricks_serverless_otel_startup.pth" in archive.namelist()
+
+          env_dir = Path(tempfile.mkdtemp(prefix="pyspark-otel-wheel-smoke-"))
+          venv.EnvBuilder(with_pip=True).create(env_dir)
+
+          pip = env_dir / "bin" / "pip"
+          python = env_dir / "bin" / "python"
+
+          subprocess.run([str(pip), "install", main_wheel, startup_wheel], check=True)
+          subprocess.run(
+              [
+                  str(python),
+                  "-c",
+                  (
+                      "import os; "
+                      "os.environ['PYSPARK_OTEL_SERVERLESS_STARTUP_DISABLED']='1'; "
+                      "import pyspark_otel; "
+                      "import databricks_serverless_otel_startup; "
+                      "assert pyspark_otel.__version__"
+                  ),
+              ],
+              check=True,
+          )
+          PY
+
+  python-lint:
+    name: Python Lint & Type Check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . ruff ty
+      - name: Ruff check
+        run: ruff check pyspark_otel/
+      - name: Type check
+        run: ty check pyspark_otel/

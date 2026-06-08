@@ -1,0 +1,210 @@
+bundle:
+  name: pyspark-otel-databricks-python-demo
+
+experimental:
+  skip_name_prefix_for_schema: true
+
+workspace:
+  root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+variables:
+  catalog:
+    description: Unity Catalog catalog containing the OTLP demo tables.
+    default: main
+  schema:
+    description: Unity Catalog schema containing the OTLP demo tables.
+    default: otel
+  wheel_path:
+    description: Workspace or volume path to the pyspark-otel wheel.
+    default: /Workspace/Shared/wheels/pyspark_otel-0.1.0-py3-none-any.whl
+  app_name:
+    description: Databricks Apps resource name. Must be unique in the workspace.
+    default: otel-python-demo
+  model_name:
+    description: Unity Catalog registered model name used by the Model Serving producer.
+    default: otel_python_demo_model
+  serving_endpoint_name:
+    description: Databricks Model Serving endpoint name. Must be unique in the workspace.
+    default: otel-python-demo-model-serving
+  service_prefix:
+    description: Service-name prefix used by the live viewer.
+    default: oteldemo
+  viewer_spark_version:
+    description: Classic runtime for the live viewer job cluster.
+    default: 17.3.x-scala2.13
+  viewer_node_type_id:
+    description: Classic node type for the live viewer single-node job cluster.
+    default: r5d.large
+targets:
+  dev:
+    default: true
+    mode: development
+  default_profile:
+    mode: development
+
+resources:
+  schemas:
+    otel_schema:
+      catalog_name: ${var.catalog}
+      name: ${var.schema}
+      comment: Schema for the pyspark-otel Databricks Python demo.
+
+  pipelines:
+    serverless_sdp:
+      name: "[${bundle.target}] [pyspark-otel] Databricks Python SDP"
+      catalog: ${var.catalog}
+      schema: ${var.schema}
+      channel: CURRENT
+      continuous: false
+      development: true
+      serverless: true
+      root_path: ${workspace.file_path}
+      configuration:
+        spark.otel.demo.catalog: ${var.catalog}
+        spark.otel.demo.schema: ${var.schema}
+        spark.otel.demo.sdp.service_name: ${var.service_prefix}serverlesssdp
+      environment:
+        dependencies:
+          - ${var.wheel_path}
+      libraries:
+        - notebook:
+            path: ${workspace.file_path}/sdp/serverless_sdp
+
+  jobs:
+    launch_demo:
+      name: "[${bundle.target}] [pyspark-otel] Databricks Python Demo Launch"
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+        - name: service_prefix
+          default: ${var.service_prefix}
+        - name: viewer_path
+          default: ${workspace.file_path}/notebooks/live_viewer
+        - name: app_name
+          default: ${var.app_name}
+        - name: model_name
+          default: ${var.model_name}
+        - name: serving_endpoint_name
+          default: ${var.serving_endpoint_name}
+        - name: wheel_path
+          default: ${var.wheel_path}
+      tasks:
+        - task_key: prepare
+          notebook_task:
+            notebook_path: ./bundle/00_prepare.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              service_prefix: "{{job.parameters.service_prefix}}"
+              viewer_path: "{{job.parameters.viewer_path}}"
+              app_name: "{{job.parameters.app_name}}"
+          environment_key: serverless_v4
+        - task_key: serverless_cpu
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./notebooks/serverless_cpu.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              service_name: "{{job.parameters.service_prefix}}serverlesscpu"
+          environment_key: serverless_v4
+        - task_key: serverless_gpu_ai
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./notebooks/serverless_gpu_ai.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              service_name: "{{job.parameters.service_prefix}}serverlessgpu"
+              wheel_path: "{{job.parameters.wheel_path}}"
+          environment_key: serverless_gpu_v4
+          compute:
+            hardware_accelerator: GPU_1xA10
+        - task_key: app_start
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./bundle/02_start_app.py
+            base_parameters:
+              app_name: "{{job.parameters.app_name}}"
+          environment_key: serverless_v4
+        - task_key: model_serving
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./bundle/03_model_serving.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              service_name: "{{job.parameters.service_prefix}}modelserving"
+              registered_model_name: "{{job.parameters.catalog}}.{{job.parameters.schema}}.{{job.parameters.model_name}}"
+              endpoint_name: "{{job.parameters.serving_endpoint_name}}"
+              wheel_path: "{{job.parameters.wheel_path}}"
+          environment_key: serverless_v4
+        - task_key: serverless_sdp
+          depends_on:
+            - task_key: prepare
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.serverless_sdp.id}
+            full_refresh: true
+        - task_key: summary
+          depends_on:
+            - task_key: serverless_cpu
+            - task_key: serverless_gpu_ai
+            - task_key: app_start
+            - task_key: model_serving
+            - task_key: serverless_sdp
+          notebook_task:
+            notebook_path: ./bundle/99_summary.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              service_prefix: "{{job.parameters.service_prefix}}"
+              viewer_path: "{{job.parameters.viewer_path}}"
+          environment_key: serverless_v4
+      environments:
+        - environment_key: serverless_v4
+          spec:
+            client: "4"
+            dependencies:
+              - ${var.wheel_path}
+              - databricks-sdk>=0.20
+              - mlflow-skinny>=2.14
+              - pandas>=2.0
+        - environment_key: serverless_gpu_v4
+          spec:
+            environment_version: "4"
+
+    cleanup_demo:
+      name: "[${bundle.target}] [pyspark-otel] Databricks Python Demo Cleanup"
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+        - name: model_name
+          default: ${var.model_name}
+        - name: serving_endpoint_name
+          default: ${var.serving_endpoint_name}
+      tasks:
+        - task_key: cleanup
+          notebook_task:
+            notebook_path: ./bundle/98_cleanup.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              registered_model_name: "{{job.parameters.catalog}}.{{job.parameters.schema}}.{{job.parameters.model_name}}"
+              endpoint_name: "{{job.parameters.serving_endpoint_name}}"
+          environment_key: serverless_v4
+      environments:
+        - environment_key: serverless_v4
+          spec:
+            client: "4"
+            dependencies:
+              - databricks-sdk>=0.20

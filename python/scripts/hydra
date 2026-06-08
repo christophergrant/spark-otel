@@ -1,0 +1,325 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  hydra [options] "prompt"
+  echo "prompt" | hydra [options]
+
+Calls Codex, Isaac/Claude, and Gemini for independent answers, then asks Codex
+to synthesize the strongest final answer.
+
+Options:
+  --workdir DIR          Working directory for agent CLIs. Default: current directory.
+  --timeout SECONDS      Timeout per model call when timeout/gtimeout exists. Default: 600.
+  --claude-backend NAME  auto, isaac, or claude. Default: auto.
+  --keep                 Keep the temporary response directory and print its path.
+  -h, --help             Show this help.
+
+Environment:
+  HYDRA_CODEX_MODEL      Optional model for the Codex candidate.
+  HYDRA_SYNTH_MODEL      Optional model for the Codex synthesis pass.
+  HYDRA_CLAUDE_MODEL     Optional model for direct Claude backend.
+  HYDRA_GEMINI_MODEL     Optional model for Gemini.
+  HYDRA_TIMEOUT_SECONDS  Default timeout override.
+  HYDRA_CLAUDE_BACKEND   Default Claude backend override.
+  HYDRA_WORKDIR          Default working directory override.
+
+  SUPER_ANSWER_* names are still accepted as compatibility aliases.
+USAGE
+}
+
+die() {
+  printf 'hydra: %s\n' "$*" >&2
+  exit 2
+}
+
+log() {
+  printf '[hydra] %s\n' "$*" >&2
+}
+
+timeout_seconds="${HYDRA_TIMEOUT_SECONDS:-${SUPER_ANSWER_TIMEOUT_SECONDS:-600}}"
+workdir="${HYDRA_WORKDIR:-${SUPER_ANSWER_WORKDIR:-$PWD}}"
+claude_backend="${HYDRA_CLAUDE_BACKEND:-${SUPER_ANSWER_CLAUDE_BACKEND:-auto}}"
+keep=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --keep)
+      keep=1
+      shift
+      ;;
+    --timeout)
+      [[ $# -ge 2 ]] || die "--timeout requires a value"
+      timeout_seconds="$2"
+      shift 2
+      ;;
+    --workdir)
+      [[ $# -ge 2 ]] || die "--workdir requires a value"
+      workdir="$2"
+      shift 2
+      ;;
+    --claude-backend)
+      [[ $# -ge 2 ]] || die "--claude-backend requires a value"
+      claude_backend="$2"
+      shift 2
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      die "unknown option: $1"
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+case "$claude_backend" in
+  auto|isaac|claude) ;;
+  *) die "--claude-backend must be auto, isaac, or claude" ;;
+esac
+
+if [[ $# -gt 0 ]]; then
+  user_prompt="$*"
+elif [[ ! -t 0 ]]; then
+  user_prompt="$(cat)"
+else
+  usage >&2
+  exit 2
+fi
+
+[[ -n "${user_prompt//[[:space:]]/}" ]] || die "prompt is empty"
+[[ -d "$workdir" ]] || die "workdir does not exist: $workdir"
+command -v codex >/dev/null 2>&1 || die "codex CLI was not found"
+
+tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/hydra.XXXXXX")"
+
+cleanup() {
+  if [[ "$keep" -eq 1 ]]; then
+    log "kept responses in $tmpdir"
+  else
+    rm -rf "$tmpdir"
+  fi
+}
+trap cleanup EXIT
+
+run_with_timeout() {
+  if command -v gtimeout >/dev/null 2>&1; then
+    gtimeout "$timeout_seconds" "$@"
+  elif command -v timeout >/dev/null 2>&1; then
+    timeout "$timeout_seconds" "$@"
+  else
+    "$@"
+  fi
+}
+
+candidate_prompt() {
+  local model_name="$1"
+  cat <<EOF
+You are ${model_name}, one member of a three-model answer panel.
+
+Answer the user prompt directly. Be concrete, accurate, and useful. Do not
+mention the panel or the later synthesis step. Do not make file edits, run
+commands, or perform external side effects; answer from your own reasoning.
+
+User prompt:
+${user_prompt}
+EOF
+}
+
+codex_candidate() {
+  local cmd=(
+    codex
+    --ask-for-approval never
+    exec
+    --ephemeral
+    --sandbox read-only
+    --color never
+    -C "$workdir"
+  )
+
+  local model_name="${HYDRA_CODEX_MODEL:-${SUPER_ANSWER_CODEX_MODEL:-}}"
+  if [[ -n "$model_name" ]]; then
+    cmd+=(-m "$model_name")
+  fi
+
+  cmd+=("$(candidate_prompt "Codex")")
+  run_with_timeout "${cmd[@]}"
+}
+
+claude_candidate() {
+  local prompt
+  prompt="$(candidate_prompt "Isaac/Claude")"
+
+  if [[ "$claude_backend" == "isaac" || "$claude_backend" == "auto" ]]; then
+    if command -v isaac >/dev/null 2>&1; then
+      if run_with_timeout isaac -p "$prompt"; then
+        return 0
+      fi
+
+      if [[ "$claude_backend" == "isaac" ]]; then
+        return 1
+      fi
+
+      printf 'isaac failed; falling back to claude\n' >&2
+    fi
+
+    if [[ "$claude_backend" == "isaac" ]]; then
+      printf 'isaac CLI was not found\n' >&2
+      return 127
+    fi
+  fi
+
+  if command -v claude >/dev/null 2>&1; then
+    local cmd=(
+      claude
+      --print
+      --output-format text
+      --no-session-persistence
+      --permission-mode plan
+    )
+
+    local model_name="${HYDRA_CLAUDE_MODEL:-${SUPER_ANSWER_CLAUDE_MODEL:-}}"
+    if [[ -n "$model_name" ]]; then
+      cmd+=(--model "$model_name")
+    fi
+
+    cmd+=("$prompt")
+    run_with_timeout "${cmd[@]}"
+    return
+  fi
+
+  printf 'neither isaac nor claude CLI was found\n' >&2
+  return 127
+}
+
+gemini_candidate() {
+  local cmd=(
+    gemini
+    --prompt "$(candidate_prompt "Gemini")"
+    --approval-mode plan
+    --output-format text
+  )
+
+  local model_name="${HYDRA_GEMINI_MODEL:-${SUPER_ANSWER_GEMINI_MODEL:-}}"
+  if [[ -n "$model_name" ]]; then
+    cmd+=(--model "$model_name")
+  fi
+
+  run_with_timeout "${cmd[@]}"
+}
+
+run_candidate() {
+  local name="$1"
+  local outfile="$2"
+  local errfile="$3"
+  local statusfile="$4"
+  local fn="$5"
+
+  log "asking $name"
+  if "$fn" >"$outfile" 2>"$errfile"; then
+    printf '0\n' >"$statusfile"
+  else
+    printf '%s\n' "$?" >"$statusfile"
+  fi
+}
+
+run_candidate "Codex" "$tmpdir/codex.out" "$tmpdir/codex.err" "$tmpdir/codex.status" codex_candidate &
+codex_pid=$!
+
+run_candidate "Isaac/Claude" "$tmpdir/claude.out" "$tmpdir/claude.err" "$tmpdir/claude.status" claude_candidate &
+claude_pid=$!
+
+run_candidate "Gemini" "$tmpdir/gemini.out" "$tmpdir/gemini.err" "$tmpdir/gemini.status" gemini_candidate &
+gemini_pid=$!
+
+wait "$codex_pid"
+wait "$claude_pid"
+wait "$gemini_pid"
+
+read_status() {
+  local statusfile="$1"
+  if [[ -s "$statusfile" ]]; then
+    cat "$statusfile"
+  else
+    printf 'unknown'
+  fi
+}
+
+summarize_candidate() {
+  local name="$1"
+  local outfile="$2"
+  local errfile="$3"
+  local status
+  status="$(read_status "$4")"
+
+  printf '## %s candidate\n' "$name"
+  printf 'Exit status: %s\n\n' "$status"
+  if [[ -s "$outfile" ]]; then
+    cat "$outfile"
+  else
+    printf '(no stdout)\n'
+  fi
+
+  if [[ "$status" != "0" && -s "$errfile" ]]; then
+    printf '\n\nstderr:\n'
+    cat "$errfile"
+  fi
+  printf '\n\n'
+}
+
+synthesis_prompt="$(
+  cat <<EOF
+You are Codex, acting as the final synthesizer.
+
+The same user prompt was sent independently to Codex, Isaac/Claude, and Gemini.
+Evaluate the answers for correctness, completeness, specificity, and practical
+usefulness. Resolve contradictions. Use the strongest parts of each response.
+Ignore stderr and failed candidates unless the failure materially affects the
+answer. Return only the final synthesized answer.
+
+User prompt:
+${user_prompt}
+
+Candidate answers:
+
+EOF
+  summarize_candidate "Codex" "$tmpdir/codex.out" "$tmpdir/codex.err" "$tmpdir/codex.status"
+  summarize_candidate "Isaac/Claude" "$tmpdir/claude.out" "$tmpdir/claude.err" "$tmpdir/claude.status"
+  summarize_candidate "Gemini" "$tmpdir/gemini.out" "$tmpdir/gemini.err" "$tmpdir/gemini.status"
+)"
+
+log "asking Codex to synthesize"
+final_cmd=(
+  codex
+  --ask-for-approval never
+  exec
+  --ephemeral
+  --sandbox read-only
+  --color never
+  -C "$workdir"
+)
+
+model_name="${HYDRA_SYNTH_MODEL:-${SUPER_ANSWER_SYNTH_MODEL:-}}"
+if [[ -n "$model_name" ]]; then
+  final_cmd+=(-m "$model_name")
+fi
+
+final_cmd+=("$synthesis_prompt")
+
+if ! run_with_timeout "${final_cmd[@]}" >"$tmpdir/final.out" 2>"$tmpdir/final.err"; then
+  keep=1
+  printf 'hydra: Codex synthesis failed; kept responses in %s\n' "$tmpdir" >&2
+  cat "$tmpdir/final.err" >&2
+  exit 1
+fi
+
+cat "$tmpdir/final.out"

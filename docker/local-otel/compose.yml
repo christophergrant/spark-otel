@@ -1,0 +1,43 @@
+services:
+  otelcol:
+    image: ${OTELCOL_IMAGE:-otel/opentelemetry-collector-contrib:latest}
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otelcol.yaml:/etc/otelcol/config.yaml:ro
+      - ./data/otelcol:/var/lib/otelcol
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "13133:13133"
+    depends_on:
+      - victoria-metrics
+      - victoria-logs
+      - victoria-traces
+
+  victoria-metrics:
+    image: ${VICTORIA_METRICS_IMAGE:-victoriametrics/victoria-metrics:latest}
+    command:
+      - "-storageDataPath=/storage"
+      - "-opentelemetry.usePrometheusNaming=true"
+    volumes:
+      - ./data/victoria-metrics:/storage
+    ports:
+      - "8428:8428"
+
+  victoria-logs:
+    image: ${VICTORIA_LOGS_IMAGE:-victoriametrics/victoria-logs:latest}
+    command:
+      - "-storageDataPath=/storage"
+    volumes:
+      - ./data/victoria-logs:/storage
+    ports:
+      - "9428:9428"
+
+  victoria-traces:
+    image: ${VICTORIA_TRACES_IMAGE:-victoriametrics/victoria-traces:latest}
+    command:
+      - "-storageDataPath=/storage"
+    volumes:
+      - ./data/victoria-traces:/storage
+    ports:
+      - "10428:10428"

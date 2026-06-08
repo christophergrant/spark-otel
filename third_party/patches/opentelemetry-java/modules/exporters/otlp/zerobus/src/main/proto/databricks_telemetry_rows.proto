@@ -1,0 +1,203 @@
+syntax = "proto2";
+
+package io.opentelemetry.exporter.otlp.zerobus.internal.proto;
+
+option java_package = "io.opentelemetry.exporter.otlp.zerobus.internal.proto";
+option java_multiple_files = true;
+option java_outer_classname = "DatabricksTelemetryRowsProto";
+
+message TraceSpanRow {
+  message ResourceRow {
+    map<string, string> attributes = 1;
+    optional int32 dropped_attributes_count = 2;
+  }
+
+  message InstrumentationScopeRow {
+    optional string name = 1;
+    optional string version = 2;
+    map<string, string> attributes = 3;
+    optional int32 dropped_attributes_count = 4;
+  }
+
+  message TraceStatusRow {
+    optional string message = 1;
+    optional string code = 2;
+  }
+
+  message TraceEventRow {
+    optional int64 time_unix_nano = 1;
+    optional string name = 2;
+    map<string, string> attributes = 3;
+    optional int32 dropped_attributes_count = 4;
+  }
+
+  message TraceLinkRow {
+    optional string trace_id = 1;
+    optional string span_id = 2;
+    optional string trace_state = 3;
+    map<string, string> attributes = 4;
+    optional int32 dropped_attributes_count = 5;
+    optional int32 flags = 6;
+  }
+
+  optional string trace_id = 1;
+  optional string span_id = 2;
+  optional string trace_state = 3;
+  optional string parent_span_id = 4;
+  optional int32 flags = 5;
+  optional string name = 6;
+  optional string kind = 7;
+  optional int64 start_time_unix_nano = 8;
+  optional int64 end_time_unix_nano = 9;
+  map<string, string> attributes = 10;
+  optional int32 dropped_attributes_count = 11;
+  repeated TraceEventRow events = 12;
+  optional int32 dropped_events_count = 13;
+  repeated TraceLinkRow links = 14;
+  optional int32 dropped_links_count = 15;
+  optional TraceStatusRow status = 16;
+  optional ResourceRow resource = 17;
+  optional string resource_schema_url = 18;
+  optional InstrumentationScopeRow instrumentation_scope = 19;
+  optional string span_schema_url = 20;
+}
+
+message LogRecordRow {
+  message ResourceRow {
+    map<string, string> attributes = 1;
+    optional int32 dropped_attributes_count = 2;
+  }
+
+  message InstrumentationScopeRow {
+    optional string name = 1;
+    optional string version = 2;
+    map<string, string> attributes = 3;
+    optional int32 dropped_attributes_count = 4;
+  }
+
+  optional string event_name = 1;
+  optional string trace_id = 2;
+  optional string span_id = 3;
+  optional int64 time_unix_nano = 4;
+  optional int64 observed_time_unix_nano = 5;
+  optional string severity_number = 6;
+  optional string severity_text = 7;
+  optional string body = 8;
+  map<string, string> attributes = 9;
+  optional int32 dropped_attributes_count = 10;
+  optional int32 flags = 11;
+  optional ResourceRow resource = 12;
+  optional string resource_schema_url = 13;
+  optional InstrumentationScopeRow instrumentation_scope = 14;
+  optional string log_schema_url = 15;
+}
+
+message MetricPointRow {
+  message ResourceRow {
+    map<string, string> attributes = 1;
+    optional int32 dropped_attributes_count = 2;
+  }
+
+  message InstrumentationScopeRow {
+    optional string name = 1;
+    optional string version = 2;
+    map<string, string> attributes = 3;
+    optional int32 dropped_attributes_count = 4;
+  }
+
+  message ExemplarRow {
+    optional int64 time_unix_nano = 1;
+    map<string, string> filtered_attributes = 2;
+    optional string trace_id = 3;
+    optional string span_id = 4;
+    optional double value = 5;
+  }
+
+  message GaugeRow {
+    optional int64 start_time_unix_nano = 1;
+    optional int64 time_unix_nano = 2;
+    optional double value = 3;
+    repeated ExemplarRow exemplars = 4;
+    map<string, string> attributes = 5;
+    optional int32 flags = 6;
+  }
+
+  message SumRow {
+    optional int64 start_time_unix_nano = 1;
+    optional int64 time_unix_nano = 2;
+    optional double value = 3;
+    repeated ExemplarRow exemplars = 4;
+    map<string, string> attributes = 5;
+    optional int32 flags = 6;
+    optional string aggregation_temporality = 7;
+    optional bool is_monotonic = 8;
+  }
+
+  message HistogramRow {
+    optional int64 start_time_unix_nano = 1;
+    optional int64 time_unix_nano = 2;
+    optional int64 count = 3;
+    optional double sum = 4;
+    optional double min = 5;
+    optional double max = 6;
+    repeated double explicit_bounds = 7;
+    repeated int64 bucket_counts = 8;
+    repeated ExemplarRow exemplars = 9;
+    map<string, string> attributes = 10;
+    optional int32 flags = 11;
+    optional string aggregation_temporality = 12;
+  }
+
+  message ExponentialHistogramBucketsRow {
+    optional int32 offset = 1;
+    repeated int64 bucket_counts = 2;
+  }
+
+  message ExponentialHistogramRow {
+    optional int64 start_time_unix_nano = 1;
+    optional int64 time_unix_nano = 2;
+    optional int64 count = 3;
+    optional double sum = 4;
+    optional int64 zero_count = 5;
+    optional double min = 6;
+    optional double max = 7;
+    optional int32 scale = 8;
+    optional ExponentialHistogramBucketsRow positive_bucket = 9;
+    optional ExponentialHistogramBucketsRow negative_bucket = 10;
+    repeated ExemplarRow exemplars = 11;
+    map<string, string> attributes = 12;
+    optional int32 flags = 13;
+    optional string aggregation_temporality = 14;
+    optional double zero_threshold = 15;
+  }
+
+  message SummaryQuantileValueRow {
+    optional double quantile = 1;
+    optional double value = 2;
+  }
+
+  message SummaryRow {
+    optional int64 start_time_unix_nano = 1;
+    optional int64 time_unix_nano = 2;
+    optional int64 count = 3;
+    optional double sum = 4;
+    repeated SummaryQuantileValueRow quantile_values = 5;
+    map<string, string> attributes = 6;
+    optional int32 flags = 7;
+  }
+
+  optional string name = 1;
+  optional string description = 2;
+  optional string unit = 3;
+  optional string metric_type = 4;
+  optional GaugeRow gauge = 5;
+  optional SumRow sum = 6;
+  optional HistogramRow histogram = 7;
+  optional ExponentialHistogramRow exponential_histogram = 8;
+  optional SummaryRow summary = 9;
+  map<string, string> metadata = 10;
+  optional ResourceRow resource = 11;
+  optional string resource_schema_url = 12;
+  optional InstrumentationScopeRow instrumentation_scope = 13;
+  optional string metric_schema_url = 14;
+}

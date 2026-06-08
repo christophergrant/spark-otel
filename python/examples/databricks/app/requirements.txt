@@ -1,0 +1,7 @@
+# Add the built pyspark-otel wheel here before deploying if it is not already
+# present in the app runtime or base environment, for example:
+# wheels/pyspark_otel-0.1.0-py3-none-any.whl
+opentelemetry-api>=1.20,<2.0
+opentelemetry-sdk>=1.20,<2.0
+opentelemetry-exporter-otlp-proto-http>=1.20,<2.0
+databricks-sdk>=0.20

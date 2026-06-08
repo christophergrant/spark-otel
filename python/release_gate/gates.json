@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "gates": [
+    {
+      "name": "serverless",
+      "compute": ["serverless"],
+      "description": "Core Databricks Serverless Python instrumentation and UC OTLP persistence.",
+      "command": ["python", "../scripts/run_serverless_release_gate.py", "--gates", "serverless"],
+      "tasks": [
+        "src/00_prepare.py",
+        "src/01_manual_export.py",
+        "src/02_autostart.py",
+        "src/03_udf_propagation.py",
+        "src/04_fail_fast.py",
+        "src/05_verify.py"
+      ],
+      "required_inputs": ["catalog", "schema", "artifact_volume_path", "pyspark_wheel_name"],
+      "optional_inputs": ["cleanup_on_success"],
+      "outputs": ["uc_traces", "uc_logs", "uc_metrics", "task_results"],
+      "markers": ["release_id", "trace_name", "spark_trace_name", "log_message", "counter_name"]
+    },
+    {
+      "name": "serverless-forked",
+      "compute": ["serverless"],
+      "description": "Forked-process exporter validation on Databricks Serverless.",
+      "command": ["python", "../scripts/run_serverless_release_gate.py", "--gates", "serverless-forked"],
+      "tasks": ["src/00_prepare.py", "src/06_forked_export.py", "src/05_verify.py"],
+      "required_inputs": ["catalog", "schema", "artifact_volume_path", "pyspark_wheel_name"],
+      "optional_inputs": ["cleanup_on_success"],
+      "outputs": ["uc_traces", "uc_logs", "uc_metrics", "task_results"],
+      "markers": ["release_id", "trace_name", "log_message", "counter_name"]
+    },
+    {
+      "name": "simplest",
+      "compute": ["serverless", "classic"],
+      "description": "Smallest destination-first setup paths, including Serverless Python and Classic JVM.",
+      "command": ["../scripts/run-databricks-e2e.sh"],
+      "tasks": [
+        "src/00_prepare.py",
+        "src/11_simplest_python_entrypoints.py",
+        "src/12_simplest_streaming.py",
+        "src/13_simplest_sdp.py",
+        "src/14_simplest_classic_jvm.py",
+        "src/init_classic_jvm.sh"
+      ],
+      "required_inputs": ["catalog", "schema", "artifact_volume_path", "pyspark_wheel_name", "jvm_listener_jar_name"],
+      "optional_inputs": ["classic_spark_version", "classic_node_type_id"],
+      "outputs": ["uc_traces", "uc_logs", "uc_metrics", "classic_jvm_listener_events"],
+      "markers": ["release_id", "trace_name", "spark_trace_name", "log_message", "counter_name"]
+    },
+    {
+      "name": "pure-autostart",
+      "compute": ["serverless"],
+      "description": "Base-environment style startup wheel with notebook, script, and wheel workload shapes.",
+      "command": ["python", "../scripts/run_serverless_release_gate.py", "--gates", "pure-autostart"],
+      "tasks": [
+        "src/00_prepare.py",
+        "src/08_pure_autostart_workload.py",
+        "src/09_verify_pure_autostart.py",
+        "src/10_pure_autostart_script.py"
+      ],
+      "required_inputs": ["catalog", "schema", "artifact_volume_path", "pyspark_wheel_name", "startup_wheel_name", "workload_wheel_name"],
+      "optional_inputs": ["cleanup_on_success"],
+      "outputs": ["uc_traces", "uc_logs", "uc_metrics", "startup_snapshot"],
+      "markers": ["release_id", "trace_name", "spark_trace_name", "log_message", "counter_name"]
+    },
+    {
+      "name": "sdp",
+      "compute": ["sdp", "serverless"],
+      "description": "Python SDP event handler/export path using synthetic SDP events.",
+      "command": ["python", "../scripts/run_serverless_release_gate.py", "--gates", "sdp"],
+      "tasks": ["src/00_prepare.py", "src/07_sdp_python_validation.py", "src/05_verify.py"],
+      "required_inputs": ["catalog", "schema", "artifact_volume_path", "pyspark_wheel_name"],
+      "optional_inputs": ["cleanup_on_success"],
+      "outputs": ["uc_traces", "uc_logs", "uc_metrics", "sdp_handler_events"],
+      "markers": ["release_id", "trace_name", "log_message", "counter_name", "update_id", "flow_name"]
+    },
+    {
+      "name": "cloudwatch",
+      "compute": ["serverless"],
+      "description": "Direct CloudWatch OTLP Logs export through a Unity Catalog service credential.",
+      "command": ["python", "../scripts/run_serverless_release_gate.py", "--gates", "cloudwatch"],
+      "tasks": ["src/15_cloudwatch_logs.py"],
+      "required_inputs": ["catalog", "schema", "artifact_volume_path", "pyspark_wheel_name", "cloudwatch_service_credential"],
+      "optional_inputs": ["cloudwatch_region", "cloudwatch_log_group"],
+      "outputs": ["cloudwatch_log_group", "cloudwatch_log_stream", "cloudwatch_log_event"],
+      "markers": ["release_id", "cloudwatch_log_stream", "log_message"]
+    }
+  ]
+}

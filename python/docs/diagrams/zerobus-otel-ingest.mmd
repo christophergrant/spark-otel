@@ -1,0 +1,51 @@
+flowchart LR
+  %% Simple ZeroBus export path.
+
+  Signals["<b>OpenTelemetry data</b><br/>logs, metrics, traces<br/>with Databricks IDs"]
+  Auth["<b>Databricks auth</b><br/>uses the workload's workspace identity"]
+  Endpoint["<b>Workspace OTLP endpoint</b><br/>auto-detected in Databricks"]
+  ZeroBus["<b>ZeroBus ingest</b><br/>Databricks routes telemetry by signal"]
+
+  subgraph UC["Unity Catalog telemetry tables"]
+    Logs["<b>otel_logs</b>"]
+    Metrics["<b>otel_metrics</b>"]
+    Spans["<b>otel_spans</b>"]
+  end
+
+  Use["<b>Customer access</b><br/>SQL, dashboards, alerts"]
+  Export["<b>Optional downstream copy</b><br/>S3, CloudWatch, SIEM,<br/>immutable archive"]
+
+  Signals --> Auth --> Endpoint --> ZeroBus
+  ZeroBus --> Logs
+  ZeroBus --> Metrics
+  ZeroBus --> Spans
+  Logs --> Use
+  Metrics --> Use
+  Spans --> Use
+  Use -.-> Export
+
+  Boundary["<b>Boundary</b><br/>telemetry lands in Databricks/UC first,<br/>not directly in the customer's AWS observability account"]
+  Audit["<b>Separate source</b><br/>audit logs and system tables stay separate<br/>and can be joined or exported later"]
+  Risk["<b>Production checks still needed</b><br/>ingest latency, delivery guarantees,<br/>retention, immutability, alert timing"]
+  Legend["<b>Color key</b><br/>blue = Databricks runtime<br/>green = Databricks ingest<br/>purple = UC tables<br/>orange = customer use/export<br/>red = open risk"]
+
+  Boundary -.-> UC
+  Audit -.-> Use
+  Risk -.-> ZeroBus
+  Legend -.-> UC
+
+  classDef runtime fill:#e8f2ff,stroke:#1f5f99,stroke-width:1.6px,color:#102a43;
+  classDef ingest fill:#e9f7ef,stroke:#257a4a,stroke-width:1.6px,color:#102a43;
+  classDef table fill:#f0e9ff,stroke:#6b46c1,stroke-width:1.6px,color:#102a43;
+  classDef use fill:#fff3df,stroke:#b76100,stroke-width:1.6px,color:#102a43;
+  classDef note fill:#f7f7f7,stroke:#707070,stroke-dasharray:5 5,color:#1a202c;
+  classDef risk fill:#fff0f0,stroke:#c53030,stroke-width:1.8px,color:#1a202c;
+
+  class Signals,Auth,Endpoint runtime;
+  class ZeroBus ingest;
+  class Logs,Metrics,Spans table;
+  class Use,Export use;
+  class Boundary,Audit,Legend note;
+  class Risk risk;
+
+  style UC fill:#fbf8ff,stroke:#6b46c1,stroke-width:1.2px

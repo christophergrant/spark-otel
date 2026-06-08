@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "databricks-serverless-otel-startup"
+version = "0.1.0"
+description = "Databricks Serverless startup companion for pyspark-otel"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "LicenseRef-Databricks"
+authors = [
+    {name = "Chris Grant", email = "christophergrant@users.noreply.github.com"},
+]
+dependencies = [
+    "pyspark-otel>=0.1.0,<0.2.0",
+]
+
+[project.urls]
+Homepage = "https://databricks.com"

@@ -1,0 +1,61 @@
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+  batch:
+    timeout: 1s
+
+exporters:
+  otlphttp/victoriametrics:
+    compression: gzip
+    encoding: proto
+    metrics_endpoint: http://victoria-metrics:8428/opentelemetry/v1/metrics
+
+  otlphttp/victorialogs:
+    compression: gzip
+    encoding: proto
+    logs_endpoint: http://victoria-logs:9428/insert/opentelemetry/v1/logs
+
+  otlphttp/victoriatraces:
+    compression: gzip
+    encoding: proto
+    traces_endpoint: http://victoria-traces:10428/insert/opentelemetry/v1/traces
+
+  file/local:
+    path: /var/lib/otelcol/spark-otel-otlp.jsonl
+    rotation:
+      max_megabytes: 50
+      max_days: 3
+      max_backups: 3
+
+  debug:
+    verbosity: basic
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/victoriatraces, file/local, debug]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/victoriametrics, file/local, debug]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/victorialogs, file/local, debug]

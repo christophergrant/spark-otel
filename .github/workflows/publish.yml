@@ -1,0 +1,53 @@
+name: Publish Python Package
+
+on:
+  push:
+    tags:
+      - "python-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  serverless_release_gate:
+    if: ${{ vars.OTEL_SERVERLESS_RELEASE_GATE_ENABLED == 'true' }}
+    uses: ./.github/workflows/serverless-release-gate.yml
+    with:
+      catalog: ${{ vars.OTEL_SERVERLESS_RELEASE_GATE_CATALOG }}
+      schema_prefix: ${{ vars.OTEL_SERVERLESS_RELEASE_GATE_SCHEMA_PREFIX || 'otel_release_gate' }}
+      artifact_catalog: ${{ vars.OTEL_SERVERLESS_RELEASE_GATE_ARTIFACT_CATALOG || vars.OTEL_SERVERLESS_RELEASE_GATE_CATALOG }}
+      artifact_schema: ${{ vars.OTEL_SERVERLESS_RELEASE_GATE_ARTIFACT_SCHEMA || 'otel_release_gate_artifacts' }}
+      artifact_volume: ${{ vars.OTEL_SERVERLESS_RELEASE_GATE_ARTIFACT_VOLUME || 'wheels' }}
+      release_id: ${{ github.ref_name }}-${{ github.sha }}
+      cleanup_on_success: ${{ vars.OTEL_SERVERLESS_RELEASE_GATE_CLEANUP_ON_SUCCESS == 'true' }}
+      include_sdp_python: ${{ vars.OTEL_SERVERLESS_RELEASE_GATE_INCLUDE_SDP_PYTHON == 'true' }}
+      gates: ${{ vars.OTEL_SERVERLESS_RELEASE_GATE_GATES || 'serverless' }}
+    secrets:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+
+  build:
+    name: Build & Publish
+    needs:
+      - serverless_release_gate
+    if: ${{ always() && (needs.serverless_release_gate.result == 'success' || needs.serverless_release_gate.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: python -m pip install --upgrade pip build twine
+      - name: Build sdist and wheel
+        run: python -m build
+      - name: Check distribution
+        run: twine check dist/*
+      - name: Publish to PyPI
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN }}
+        run: twine upload dist/*

@@ -1,0 +1,55 @@
+flowchart LR
+  %% 10,000-foot flow: install -> instrument -> export.
+
+  subgraph Install["Install flow"]
+    Base["<b>Base environment</b><br/>installs pyspark-otel<br/>and startup/destination wheel"]
+    Pth["<b>.pth auto-load</b><br/>Python imports startup module<br/>before workload code"]
+    Init["<b>Startup init</b><br/>checks runtime, kill switch,<br/>and config"]
+  end
+
+  subgraph Instrument["Instrumentation flow"]
+    Hooks["<b>Runtime hooks</b><br/>patch Spark/session builders<br/>register import + SparkContext hooks"]
+    Auto["<b>Automatic capture</b><br/>Spark SQL, streaming,<br/>UDF context, logs"]
+    Manual["<b>Manual capture</b><br/>custom spans, metrics,<br/>and app log fields"]
+    OTel["<b>OpenTelemetry data</b><br/>logs, metrics, traces<br/>with Databricks IDs"]
+  end
+
+  subgraph Export["Export flow"]
+    Routing["<b>Routing config</b><br/>OtelConfig, spark.otel.*, env vars,<br/>or baked startup config"]
+    Choice{"<b>Destination</b>"}
+    ZeroBus["<b>ZeroBus</b><br/>Databricks auth -> workspace endpoint<br/>-> UC telemetry tables"]
+    CloudWatch["<b>CloudWatch</b><br/>UC service credential -> AWS role<br/>-> SigV4 OTLP -> CloudWatch"]
+    Generic["<b>Generic OTLP</b><br/>explicit endpoint + headers<br/>-> collector/vendor"]
+  end
+
+  Base --> Pth --> Init --> Hooks
+  Hooks --> Auto --> OTel
+  Hooks --> Manual --> OTel
+  OTel --> Routing --> Choice
+  Choice --> ZeroBus
+  Choice --> CloudWatch
+  Choice --> Generic
+
+  Key["<b>Key mechanisms</b><br/>install = .pth auto-import<br/>instrument = Spark/runtime hooks<br/>export = config + destination auth"]
+  Risk["<b>Open production checks</b><br/>delivery guarantees, retry/drop behavior,<br/>latency, alert timing, sensitive fields"]
+
+  Key -.-> Pth
+  Key -.-> Hooks
+  Key -.-> Routing
+  Risk -.-> Export
+
+  classDef install fill:#e8f2ff,stroke:#1f5f99,stroke-width:1.6px,color:#102a43;
+  classDef instrument fill:#e9f7ef,stroke:#257a4a,stroke-width:1.6px,color:#102a43;
+  classDef export fill:#fff3df,stroke:#b76100,stroke-width:1.6px,color:#102a43;
+  classDef note fill:#f7f7f7,stroke:#707070,stroke-dasharray:5 5,color:#1a202c;
+  classDef risk fill:#fff0f0,stroke:#c53030,stroke-width:1.8px,color:#1a202c;
+
+  class Base,Pth,Init install;
+  class Hooks,Auto,Manual,OTel instrument;
+  class Routing,Choice,ZeroBus,CloudWatch,Generic export;
+  class Key note;
+  class Risk risk;
+
+  style Install fill:#f8fbff,stroke:#1f5f99,stroke-width:1.2px
+  style Instrument fill:#f6fff9,stroke:#257a4a,stroke-width:1.2px
+  style Export fill:#fffaf1,stroke:#b76100,stroke-width:1.2px

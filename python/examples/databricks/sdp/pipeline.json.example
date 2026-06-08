@@ -1,0 +1,26 @@
+{
+  "name": "[OTel Demo] Databricks Python SDP",
+  "catalog": "main",
+  "schema": "otel",
+  "channel": "CURRENT",
+  "continuous": false,
+  "development": true,
+  "serverless": true,
+  "configuration": {
+    "spark.otel.demo.catalog": "main",
+    "spark.otel.demo.schema": "otel",
+    "spark.otel.demo.sdp.service_name": "otel-demo-serverless-sdp"
+  },
+  "environment": {
+    "dependencies": [
+      "/Workspace/Shared/wheels/pyspark_otel-0.1.0-py3-none-any.whl"
+    ]
+  },
+  "libraries": [
+    {
+      "notebook": {
+        "path": "/Workspace/Users/<you>/spark-otel/python/databricks/sdp/serverless_sdp"
+      }
+    }
+  ]
+}

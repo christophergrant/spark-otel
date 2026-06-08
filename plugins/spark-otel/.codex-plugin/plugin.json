@@ -1,0 +1,32 @@
+{
+  "name": "spark-otel",
+  "version": "0.1.0",
+  "description": "Repo-local guidance for OpenTelemetry and Spark OTel work.",
+  "author": {
+    "name": "Calyx"
+  },
+  "license": "MIT",
+  "keywords": [
+    "opentelemetry",
+    "spark",
+    "databricks",
+    "observability"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Spark OTel",
+    "shortDescription": "OpenTelemetry and Spark instrumentation guidance.",
+    "longDescription": "Terse repo-local guidance for OpenTelemetry, Spark listener, Spark Connect, Serverless, and SDP instrumentation work.",
+    "developerName": "Calyx",
+    "category": "Developer",
+    "capabilities": [
+      "Write",
+      "Review"
+    ],
+    "defaultPrompt": [
+      "Review this Spark OTel change.",
+      "Add telemetry without breaking Serverless.",
+      "Check this OTel schema change."
+    ]
+  }
+}

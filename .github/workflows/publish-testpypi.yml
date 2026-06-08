@@ -1,0 +1,66 @@
+name: Publish Python Package to TestPyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to publish
+        required: true
+        default: pyspark-otel
+        type: choice
+        options:
+          - pyspark-otel
+          - serverless-startup
+          - both
+
+permissions:
+  contents: read
+
+jobs:
+  pyspark_otel:
+    name: Publish pyspark-otel
+    if: ${{ inputs.package == 'pyspark-otel' || inputs.package == 'both' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: python -m pip install --upgrade pip build twine
+      - name: Build sdist and wheel
+        run: python -m build
+      - name: Check distribution
+        run: twine check dist/*
+      - name: Publish to TestPyPI
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.TEST_PYPI_API_TOKEN }}
+        run: twine upload --repository-url https://test.pypi.org/legacy/ --skip-existing dist/*
+
+  serverless_startup:
+    name: Publish serverless startup companion
+    if: ${{ inputs.package == 'serverless-startup' || inputs.package == 'both' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python/packages/databricks_serverless_startup
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: python -m pip install --upgrade pip build twine
+      - name: Build sdist and wheel
+        run: python -m build
+      - name: Check distribution
+        run: twine check dist/*
+      - name: Publish to TestPyPI
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.TEST_PYPI_API_TOKEN }}
+        run: twine upload --repository-url https://test.pypi.org/legacy/ --skip-existing dist/*

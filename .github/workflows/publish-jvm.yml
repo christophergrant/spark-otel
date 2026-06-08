@@ -1,0 +1,42 @@
+name: Publish JVM Artifacts
+
+on:
+  push:
+    tags:
+      - "jvm-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build & Release JVM Artifacts
+    runs-on: ubuntu-latest
+    env:
+      JVM_DIR: jvm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: sbt
+      - name: Bootstrap fork artifacts
+        run: ./scripts/bootstrap-jvm.sh
+      - name: Run tests
+        run: make test-jvm
+      - name: Build listener and profiler jars
+        run: |
+          make assembly-jvm
+          make assembly-profiler-jvm
+      - name: Stage artifacts
+        run: |
+          mkdir -p dist
+          cp "${JVM_DIR}/target/scala-2.13/otel-spark-listener-assembly.jar" dist/
+          cp "${JVM_DIR}/profiler/target/scala-2.13/otel-spark-profiler.jar" dist/
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*

@@ -1,0 +1,47 @@
+# Databricks notebook source
+# MAGIC %pip install ${wheel_volume_path}
+
+# COMMAND ----------
+
+from pyspark import pipelines as dp
+from pyspark.sql.functions import col, lit, when
+
+from pyspark_otel import instrument_sdp, instrument_streaming
+
+OTLP_ENDPOINT = "${otlp_endpoint}"
+UPSTREAM_TABLE = "${upstream_table_fqn}"
+TABLE_NAME = "${downstream_table_name}"
+SERVICE_NAME = "${downstream_service_name}"
+
+instrument_sdp(
+    endpoint=OTLP_ENDPOINT,
+    service_name=SERVICE_NAME,
+    traces_table="${traces_table}",
+    metrics_table="${metrics_table}",
+)
+
+instrument_streaming(
+    spark,
+    endpoint=OTLP_ENDPOINT,
+    service_name=SERVICE_NAME,
+    traces_table="${traces_table}",
+    logs_table="${logs_table}",
+    metrics_table="${metrics_table}",
+    create_tables=False,
+    emit_spans=False,
+)
+
+
+@dp.table(name=TABLE_NAME)
+def ${downstream_function_name}():
+    df = spark.readStream.table(UPSTREAM_TABLE)
+    with_latency = (
+        df.withColumn("event_to_ingest_seconds", col("ingest_ts").cast("long") - col("event_ts").cast("long"))
+        .withColumn("event_to_processed_seconds", col("processed_ts").cast("long") - col("event_ts").cast("long"))
+        .withColumn(
+            "pipeline_status",
+            when(col("event_to_processed_seconds") <= lit(1800), lit("healthy")).otherwise(lit("lagging")),
+        )
+        .withColumn("upstream_table", lit(UPSTREAM_TABLE))
+    )
+    return with_latency

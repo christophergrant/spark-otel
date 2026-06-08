@@ -1,0 +1,645 @@
+bundle:
+  name: pyspark-otel-serverless-release-gate
+
+workspace:
+  root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+targets:
+  dev:
+    default: true
+  direct:
+
+variables:
+  artifact_volume_path:
+    description: UC Volume path containing the candidate wheels for the gate
+  pyspark_wheel_name:
+    description: Filename of the candidate pyspark-otel wheel in the artifact volume
+  startup_wheel_name:
+    description: Filename of the candidate databricks-serverless startup wheel in the artifact volume
+  workload_wheel_name:
+    description: Filename of the candidate release-gate workload wheel in the artifact volume
+  jvm_listener_jar_name:
+    description: Filename of the candidate JVM listener assembly JAR in the artifact volume
+    default: otel-spark-listener-assembly.jar
+  classic_init_script_name:
+    description: Filename of the Classic JVM init script in the artifact volume
+    default: init_classic_jvm.sh
+  classic_spark_version:
+    description: Databricks Runtime for the Classic JVM task
+    default: 17.3.x-scala2.13
+  classic_node_type_id:
+    description: Node type for the Classic JVM task
+    default: m-fleet.xlarge
+  classic_destination:
+    description: UC destination shorthand for the Classic JVM task
+    default: main.otel_simplest_e2e
+  classic_service_name:
+    description: OTel service.name for the Classic JVM task
+    default: pyspark-otel-simplest-classic
+  classic_otlp_endpoint:
+    description: Workspace OTLP endpoint for the Classic JVM task
+    default: http://localhost:4318
+  classic_auth_client_id_ref:
+    description: Secret reference or value for the Classic JVM OAuth client id
+    default: ""
+  classic_auth_client_secret_ref:
+    description: Secret reference for the Classic JVM OAuth client secret
+    default: ""
+
+resources:
+  jobs:
+    serverless_release_gate:
+      name: "[pyspark-otel] Serverless Release Gate"
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: main
+        - name: schema
+          default: otel_release_gate
+        - name: traces_table
+          default: otel_spans_release_gate_v2
+        - name: logs_table
+          default: otel_logs_release_gate_v2
+        - name: metrics_table
+          default: otel_metrics_release_gate_v2
+        - name: release_id
+          default: "{{job.run_id}}"
+        - name: verify_timeout_seconds
+          default: "120"
+        - name: verify_poll_seconds
+          default: "2"
+        - name: fail_fast_max_seconds
+          default: "20"
+        - name: cleanup_on_success
+          default: "false"
+        - name: external_endpoint
+          default: ""
+        - name: external_protocol
+          default: "http/protobuf"
+      tasks:
+        - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/00_prepare.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              fail_fast_max_seconds: "{{job.parameters.fail_fast_max_seconds}}"
+              cleanup_on_success: "{{job.parameters.cleanup_on_success}}"
+              external_endpoint: "{{job.parameters.external_endpoint}}"
+              external_protocol: "{{job.parameters.external_protocol}}"
+          environment_key: serverless_base
+        - task_key: manual_export
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/01_manual_export.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              external_endpoint: "{{job.parameters.external_endpoint}}"
+              external_protocol: "{{job.parameters.external_protocol}}"
+          environment_key: serverless_base
+        - task_key: autostart
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/02_autostart.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              external_endpoint: "{{job.parameters.external_endpoint}}"
+              external_protocol: "{{job.parameters.external_protocol}}"
+          environment_key: serverless_startup
+        - task_key: udf_propagation
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/03_udf_propagation.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              external_endpoint: "{{job.parameters.external_endpoint}}"
+              external_protocol: "{{job.parameters.external_protocol}}"
+          environment_key: serverless_udf
+        - task_key: fail_fast
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/04_fail_fast.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              fail_fast_max_seconds: "{{job.parameters.fail_fast_max_seconds}}"
+              external_endpoint: "{{job.parameters.external_endpoint}}"
+              external_protocol: "{{job.parameters.external_protocol}}"
+          environment_key: serverless_base
+        - task_key: verify
+          depends_on:
+            - task_key: manual_export
+            - task_key: autostart
+            - task_key: udf_propagation
+            - task_key: fail_fast
+          notebook_task:
+            notebook_path: ./src/05_verify.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              cleanup_on_success: "{{job.parameters.cleanup_on_success}}"
+              external_endpoint: "{{job.parameters.external_endpoint}}"
+              external_protocol: "{{job.parameters.external_protocol}}"
+          environment_key: serverless_base
+      environments:
+        - environment_key: serverless_base
+          spec:
+            client: "4"
+            dependencies:
+              - ${var.artifact_volume_path}/${var.pyspark_wheel_name}
+              - opentelemetry-exporter-otlp-proto-grpc
+              - opentelemetry-exporter-otlp-proto-http
+        - environment_key: serverless_startup
+          spec:
+            client: "4"
+            dependencies:
+              - ${var.artifact_volume_path}/${var.pyspark_wheel_name}
+              - ${var.artifact_volume_path}/${var.startup_wheel_name}
+              - opentelemetry-exporter-otlp-proto-grpc
+              - opentelemetry-exporter-otlp-proto-http
+        - environment_key: serverless_udf
+          spec:
+            client: "4"
+            dependencies:
+              - ${var.artifact_volume_path}/${var.pyspark_wheel_name}
+              - pandas>=2.0,<3
+              - pyarrow>=14,<20
+              - opentelemetry-exporter-otlp-proto-grpc
+              - opentelemetry-exporter-otlp-proto-http
+    serverless_forked_export_check:
+      name: "[pyspark-otel] Serverless Forked Export Check"
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: main
+        - name: schema
+          default: otel_release_gate
+        - name: traces_table
+          default: otel_spans_release_gate_v2
+        - name: logs_table
+          default: otel_logs_release_gate_v2
+        - name: metrics_table
+          default: otel_metrics_release_gate_v2
+        - name: release_id
+          default: "{{job.run_id}}"
+        - name: verify_timeout_seconds
+          default: "120"
+        - name: verify_poll_seconds
+          default: "2"
+        - name: external_endpoint
+          default: ""
+        - name: external_protocol
+          default: "http/protobuf"
+      tasks:
+        - task_key: forked_export
+          notebook_task:
+            notebook_path: ./src/06_forked_export.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              external_endpoint: "{{job.parameters.external_endpoint}}"
+              external_protocol: "{{job.parameters.external_protocol}}"
+          environment_key: serverless_base
+      environments:
+        - environment_key: serverless_base
+          spec:
+            client: "4"
+            dependencies:
+              - ${var.artifact_volume_path}/${var.pyspark_wheel_name}
+    cloudwatch_logs_check:
+      name: "[pyspark-otel] CloudWatch Logs Check"
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: main
+        - name: schema
+          default: otel_release_gate
+        - name: traces_table
+          default: otel_spans_release_gate_v2
+        - name: logs_table
+          default: otel_logs_release_gate_v2
+        - name: metrics_table
+          default: otel_metrics_release_gate_v2
+        - name: release_id
+          default: "{{job.run_id}}"
+        - name: verify_timeout_seconds
+          default: "120"
+        - name: verify_poll_seconds
+          default: "2"
+        - name: cloudwatch_service_credential
+          default: ""
+        - name: cloudwatch_region
+          default: "us-west-2"
+        - name: cloudwatch_log_group
+          default: "/databricks/pyspark-otel/aws-sandbox"
+        - name: cloudwatch_log_stream
+          default: ""
+      tasks:
+        - task_key: cloudwatch_logs
+          notebook_task:
+            notebook_path: ./src/15_cloudwatch_logs.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              cloudwatch_service_credential: "{{job.parameters.cloudwatch_service_credential}}"
+              cloudwatch_region: "{{job.parameters.cloudwatch_region}}"
+              cloudwatch_log_group: "{{job.parameters.cloudwatch_log_group}}"
+              cloudwatch_log_stream: "{{job.parameters.cloudwatch_log_stream}}"
+          environment_key: serverless_cloudwatch
+      environments:
+        - environment_key: serverless_cloudwatch
+          spec:
+            client: "4"
+            dependencies:
+              - ${var.artifact_volume_path}/${var.pyspark_wheel_name}
+              - opentelemetry-exporter-otlp-proto-http
+              - boto3>=1.34,<2
+    simplest_configs_e2e:
+      name: "[pyspark-otel] Simplest Configs E2E"
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: main
+        - name: schema
+          default: otel_simplest_e2e
+        - name: traces_table
+          default: otel_spans
+        - name: logs_table
+          default: otel_logs
+        - name: metrics_table
+          default: otel_metrics
+        - name: release_id
+          default: "{{job.run_id}}"
+        - name: verify_timeout_seconds
+          default: "120"
+        - name: verify_poll_seconds
+          default: "2"
+        - name: fail_fast_max_seconds
+          default: "20"
+        - name: cleanup_on_success
+          default: "false"
+        - name: external_endpoint
+          default: ""
+        - name: external_protocol
+          default: "http/protobuf"
+      tasks:
+        - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/00_prepare.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              fail_fast_max_seconds: "{{job.parameters.fail_fast_max_seconds}}"
+              cleanup_on_success: "false"
+              external_endpoint: "{{job.parameters.external_endpoint}}"
+              external_protocol: "{{job.parameters.external_protocol}}"
+          environment_key: serverless_base
+        - task_key: simplest_python_entrypoints
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/11_simplest_python_entrypoints.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+          environment_key: serverless_base
+        - task_key: simplest_streaming
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/12_simplest_streaming.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+          environment_key: serverless_base
+        - task_key: simplest_sdp
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/13_simplest_sdp.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+          environment_key: serverless_base
+        - task_key: simplest_classic_jvm
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/14_simplest_classic_jvm.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+          new_cluster:
+            spark_version: ${var.classic_spark_version}
+            node_type_id: ${var.classic_node_type_id}
+            num_workers: 0
+            aws_attributes:
+              availability: ON_DEMAND
+              zone_id: auto
+            enable_elastic_disk: true
+            data_security_mode: SINGLE_USER
+            custom_tags:
+              ResourceClass: SingleNode
+            init_scripts:
+              - volumes:
+                  destination: ${var.artifact_volume_path}/${var.classic_init_script_name}
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: local[*, 4]
+              spark.driver.extraClassPath: /databricks/jars/otel-spark-listener-assembly.jar
+              spark.executor.extraClassPath: /databricks/jars/otel-spark-listener-assembly.jar
+              spark.extraListeners: com.databrickslabs.otel.spark.OtelSparkListener
+              spark.sql.queryExecutionListeners: com.databrickslabs.otel.spark.OtelQueryExecutionListener
+              spark.otel.databricks.destination: ${var.classic_destination}
+              spark.otel.service.name: ${var.classic_service_name}
+              spark.otel.exporter.otlp.endpoint: ${var.classic_otlp_endpoint}
+              spark.otel.exporter.connector: unary
+              spark.otel.exporter.otlp.protocol: http/protobuf
+              spark.otel.auth.client.id: ${var.classic_auth_client_id_ref}
+              spark.otel.auth.client.secret: ${var.classic_auth_client_secret_ref}
+              spark.otel.auth.fail.fast: "true"
+              spark.otel.traces.enabled: "true"
+              spark.otel.logs.enabled: "true"
+              spark.otel.metrics.enabled: "true"
+              spark.otel.task.mode: full
+              spark.otel.task.sampling.rate: "1.0"
+              spark.otel.task.sampling.firstN: "1000"
+              spark.otel.task.logs.sampling.rate: "1.0"
+              spark.otel.bsp.schedule.delay: "200"
+              spark.otel.bsp.export.timeout: "30000"
+              spark.otel.metric.reader.interval: "500"
+      environments:
+        - environment_key: serverless_base
+          spec:
+            client: "4"
+            dependencies:
+              - ${var.artifact_volume_path}/${var.pyspark_wheel_name}
+              - opentelemetry-exporter-otlp-proto-http
+    serverless_pure_autostart_gate:
+      name: "[pyspark-otel] Serverless Pure Autostart Gate"
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: main
+        - name: schema
+          default: otel_release_gate
+        - name: traces_table
+          default: otel_spans_release_gate_v2
+        - name: logs_table
+          default: otel_logs_release_gate_v2
+        - name: metrics_table
+          default: otel_metrics_release_gate_v2
+        - name: release_id
+          default: "{{job.run_id}}"
+        - name: verify_timeout_seconds
+          default: "120"
+        - name: verify_poll_seconds
+          default: "2"
+        - name: fail_fast_max_seconds
+          default: "20"
+        - name: cleanup_on_success
+          default: "false"
+        - name: external_endpoint
+          default: ""
+        - name: external_protocol
+          default: "http/protobuf"
+      tasks:
+        - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/00_prepare.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              fail_fast_max_seconds: "{{job.parameters.fail_fast_max_seconds}}"
+              cleanup_on_success: "false"
+              external_endpoint: "{{job.parameters.external_endpoint}}"
+              external_protocol: "{{job.parameters.external_protocol}}"
+          environment_key: serverless_base
+        - task_key: pure_autostart_workload
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/08_pure_autostart_workload.py
+            base_parameters:
+              release_id: "{{job.parameters.release_id}}"
+          environment_key: serverless_pure_autostart
+        - task_key: pure_autostart_script
+          depends_on:
+            - task_key: prepare
+          spark_python_task:
+            python_file: ./src/10_pure_autostart_script.py
+            parameters:
+              - --release-id
+              - "{{job.parameters.release_id}}"
+          environment_key: serverless_pure_autostart
+        - task_key: pure_autostart_wheel
+          depends_on:
+            - task_key: prepare
+          python_wheel_task:
+            package_name: pyspark_otel_release_gate_workloads
+            entry_point: pure_autostart_wheel
+            parameters:
+              - --release-id
+              - "{{job.parameters.release_id}}"
+          environment_key: serverless_pure_autostart_wheel
+        - task_key: pure_autostart_verify
+          depends_on:
+            - task_key: pure_autostart_workload
+            - task_key: pure_autostart_script
+            - task_key: pure_autostart_wheel
+          notebook_task:
+            notebook_path: ./src/09_verify_pure_autostart.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              cleanup_on_success: "{{job.parameters.cleanup_on_success}}"
+          environment_key: serverless_base
+      environments:
+        - environment_key: serverless_base
+          spec:
+            client: "4"
+            dependencies:
+              - ${var.artifact_volume_path}/${var.pyspark_wheel_name}
+        - environment_key: serverless_pure_autostart
+          spec:
+            client: "4"
+            dependencies:
+              - ${var.artifact_volume_path}/${var.pyspark_wheel_name}
+              - ${var.artifact_volume_path}/${var.startup_wheel_name}
+        - environment_key: serverless_pure_autostart_wheel
+          spec:
+            client: "4"
+            dependencies:
+              - ${var.artifact_volume_path}/${var.pyspark_wheel_name}
+              - ${var.artifact_volume_path}/${var.startup_wheel_name}
+              - ${var.artifact_volume_path}/${var.workload_wheel_name}
+    sdp_python_release_gate:
+      name: "[pyspark-otel] SDP Python Release Gate"
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: main
+        - name: schema
+          default: otel_release_gate
+        - name: traces_table
+          default: otel_spans_release_gate_v2
+        - name: logs_table
+          default: otel_logs_release_gate_v2
+        - name: metrics_table
+          default: otel_metrics_release_gate_v2
+        - name: release_id
+          default: "{{job.run_id}}"
+        - name: verify_timeout_seconds
+          default: "120"
+        - name: verify_poll_seconds
+          default: "2"
+        - name: fail_fast_max_seconds
+          default: "20"
+        - name: cleanup_on_success
+          default: "false"
+        - name: external_endpoint
+          default: ""
+        - name: external_protocol
+          default: "http/protobuf"
+      tasks:
+        - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/00_prepare.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              fail_fast_max_seconds: "{{job.parameters.fail_fast_max_seconds}}"
+              cleanup_on_success: "false"
+              external_endpoint: "{{job.parameters.external_endpoint}}"
+              external_protocol: "{{job.parameters.external_protocol}}"
+          environment_key: sdp_python
+        - task_key: sdp_python_validation
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: ./src/07_sdp_python_validation.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              traces_table: "{{job.parameters.traces_table}}"
+              logs_table: "{{job.parameters.logs_table}}"
+              metrics_table: "{{job.parameters.metrics_table}}"
+              release_id: "{{job.parameters.release_id}}"
+              verify_timeout_seconds: "{{job.parameters.verify_timeout_seconds}}"
+              verify_poll_seconds: "{{job.parameters.verify_poll_seconds}}"
+              fail_fast_max_seconds: "{{job.parameters.fail_fast_max_seconds}}"
+              cleanup_on_success: "{{job.parameters.cleanup_on_success}}"
+              external_endpoint: "{{job.parameters.external_endpoint}}"
+              external_protocol: "{{job.parameters.external_protocol}}"
+          environment_key: sdp_python
+      environments:
+        - environment_key: sdp_python
+          spec:
+            client: "4"
+            dependencies:
+              - ${var.artifact_volume_path}/${var.pyspark_wheel_name}
+              - opentelemetry-exporter-otlp-proto-grpc
+              - opentelemetry-exporter-otlp-proto-http

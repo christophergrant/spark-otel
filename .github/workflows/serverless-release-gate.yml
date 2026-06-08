@@ -1,0 +1,140 @@
+name: Serverless Release Gate
+
+on:
+  workflow_call:
+    inputs:
+      catalog:
+        description: Catalog for release-gate telemetry tables
+        required: true
+        type: string
+      schema_prefix:
+        description: Prefix for the per-run telemetry schema
+        required: false
+        default: otel_release_gate
+        type: string
+      artifact_catalog:
+        description: Catalog for the wheel artifact volume
+        required: false
+        default: ""
+        type: string
+      artifact_schema:
+        description: Schema for the wheel artifact volume
+        required: false
+        default: otel_release_gate_artifacts
+        type: string
+      artifact_volume:
+        description: Volume name for staged wheels
+        required: false
+        default: wheels
+        type: string
+      release_id:
+        description: Optional release identifier for telemetry markers
+        required: false
+        default: ""
+        type: string
+      cleanup_on_success:
+        description: Drop the per-run telemetry schema after a successful gate
+        required: false
+        default: false
+        type: boolean
+      include_sdp_python:
+        description: Also run the opt-in SDP Python validation gate
+        required: false
+        default: false
+        type: boolean
+      gates:
+        description: Comma-separated bundle gates to run: serverless, serverless-forked, pure-autostart, sdp, or all
+        required: false
+        default: serverless
+        type: string
+    secrets:
+      DATABRICKS_HOST:
+        required: true
+      DATABRICKS_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      catalog:
+        description: Catalog for release-gate telemetry tables
+        required: true
+        type: string
+      schema_prefix:
+        description: Prefix for the per-run telemetry schema
+        required: false
+        default: otel_release_gate
+        type: string
+      artifact_catalog:
+        description: Catalog for the wheel artifact volume
+        required: false
+        default: ""
+        type: string
+      artifact_schema:
+        description: Schema for the wheel artifact volume
+        required: false
+        default: otel_release_gate_artifacts
+        type: string
+      artifact_volume:
+        description: Volume name for staged wheels
+        required: false
+        default: wheels
+        type: string
+      release_id:
+        description: Optional release identifier for telemetry markers
+        required: false
+        default: ""
+        type: string
+      cleanup_on_success:
+        description: Drop the per-run telemetry schema after a successful gate
+        required: false
+        default: false
+        type: boolean
+      include_sdp_python:
+        description: Also run the opt-in SDP Python validation gate
+        required: false
+        default: false
+        type: boolean
+      gates:
+        description: Comma-separated bundle gates to run: serverless, serverless-forked, pure-autostart, sdp, or all
+        required: false
+        default: serverless
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Run Serverless Release Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: databricks/setup-cli@main
+      - name: Install build tooling
+        run: |
+          python -m pip install --upgrade pip build
+      - name: Run release gate
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: |
+          CLEANUP_FLAG=""
+          if [ "${{ inputs.cleanup_on_success }}" = "true" ]; then
+            CLEANUP_FLAG="--cleanup-on-success"
+          fi
+          SDP_FLAG=""
+          if [ "${{ inputs.include_sdp_python }}" = "true" ]; then
+            SDP_FLAG="--include-sdp-python"
+          fi
+          python scripts/run_serverless_release_gate.py \
+            --catalog "${{ inputs.catalog }}" \
+            --schema-prefix "${{ inputs.schema_prefix }}" \
+            --artifact-catalog "${{ inputs.artifact_catalog }}" \
+            --artifact-schema "${{ inputs.artifact_schema }}" \
+            --artifact-volume "${{ inputs.artifact_volume }}" \
+            --release-id "${{ inputs.release_id }}" \
+            --gates "${{ inputs.gates }}" \
+            ${CLEANUP_FLAG} \
+            ${SDP_FLAG}

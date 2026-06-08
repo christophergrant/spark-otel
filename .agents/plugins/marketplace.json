@@ -1,0 +1,20 @@
+{
+  "name": "otel-listener",
+  "interface": {
+    "displayName": "otel-listener"
+  },
+  "plugins": [
+    {
+      "name": "spark-otel",
+      "source": {
+        "source": "local",
+        "path": "./plugins/spark-otel"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer"
+    }
+  ]
+}

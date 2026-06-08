@@ -1,0 +1,105 @@
+diff --git a/exporters/common/src/main/java/io/opentelemetry/exporter/internal/metrics/LegacyExporterMetrics.java b/exporters/common/src/main/java/io/opentelemetry/exporter/internal/metrics/LegacyExporterMetrics.java
+index a68df15c2..5baec2fc6 100644
+--- a/exporters/common/src/main/java/io/opentelemetry/exporter/internal/metrics/LegacyExporterMetrics.java
++++ b/exporters/common/src/main/java/io/opentelemetry/exporter/internal/metrics/LegacyExporterMetrics.java
+@@ -60,14 +60,17 @@ public class LegacyExporterMetrics implements ExporterMetrics {
+       case OTLP_GRPC_SPAN_EXPORTER:
+       case OTLP_HTTP_SPAN_EXPORTER:
+       case OTLP_HTTP_JSON_SPAN_EXPORTER:
++      case OTLP_ZEROBUS_SPAN_EXPORTER:
+       case ZIPKIN_HTTP_SPAN_EXPORTER:
+       case ZIPKIN_HTTP_JSON_SPAN_EXPORTER:
+       case OTLP_GRPC_LOG_EXPORTER:
+       case OTLP_HTTP_LOG_EXPORTER:
+       case OTLP_HTTP_JSON_LOG_EXPORTER:
++      case OTLP_ZEROBUS_LOG_EXPORTER:
+       case OTLP_GRPC_METRIC_EXPORTER:
+       case OTLP_HTTP_METRIC_EXPORTER:
+       case OTLP_HTTP_JSON_METRIC_EXPORTER:
++      case OTLP_ZEROBUS_METRIC_EXPORTER:
+         return true;
+       default:
+         return false;
+@@ -93,17 +96,21 @@ public class LegacyExporterMetrics implements ExporterMetrics {
+       case OTLP_GRPC_SPAN_EXPORTER:
+       case OTLP_HTTP_SPAN_EXPORTER:
+       case OTLP_HTTP_JSON_SPAN_EXPORTER:
++      case OTLP_ZEROBUS_SPAN_EXPORTER:
+       case OTLP_GRPC_LOG_EXPORTER:
+       case OTLP_HTTP_LOG_EXPORTER:
+       case OTLP_HTTP_JSON_LOG_EXPORTER:
++      case OTLP_ZEROBUS_LOG_EXPORTER:
+       case OTLP_GRPC_METRIC_EXPORTER:
+       case OTLP_HTTP_METRIC_EXPORTER:
+       case OTLP_HTTP_JSON_METRIC_EXPORTER:
++      case OTLP_ZEROBUS_METRIC_EXPORTER:
+         return "otlp";
+       case ZIPKIN_HTTP_SPAN_EXPORTER:
+       case ZIPKIN_HTTP_JSON_SPAN_EXPORTER:
+         return "zipkin";
+       case OTLP_GRPC_PROFILES_EXPORTER:
++      case OTLP_ZEROBUS_PROFILES_EXPORTER:
+         throw new IllegalArgumentException("Profiles are not supported");
+     }
+     throw new IllegalArgumentException("Not a supported exporter type: " + exporterType);
+@@ -115,6 +122,10 @@ public class LegacyExporterMetrics implements ExporterMetrics {
+       case OTLP_GRPC_LOG_EXPORTER:
+       case OTLP_GRPC_METRIC_EXPORTER:
+         return "grpc";
++      case OTLP_ZEROBUS_SPAN_EXPORTER:
++      case OTLP_ZEROBUS_LOG_EXPORTER:
++      case OTLP_ZEROBUS_METRIC_EXPORTER:
++        return "zerobus";
+       case OTLP_HTTP_SPAN_EXPORTER:
+       case OTLP_HTTP_LOG_EXPORTER:
+       case OTLP_HTTP_METRIC_EXPORTER:
+@@ -126,6 +137,7 @@ public class LegacyExporterMetrics implements ExporterMetrics {
+       case ZIPKIN_HTTP_JSON_SPAN_EXPORTER:
+         return "http-json";
+       case OTLP_GRPC_PROFILES_EXPORTER:
++      case OTLP_ZEROBUS_PROFILES_EXPORTER:
+         throw new IllegalArgumentException("Profiles are not supported");
+     }
+     throw new IllegalArgumentException("Not a supported exporter type: " + exporterType);
+diff --git a/sdk/common/src/main/java/io/opentelemetry/sdk/common/internal/StandardComponentId.java b/sdk/common/src/main/java/io/opentelemetry/sdk/common/internal/StandardComponentId.java
+index 17cc94fe3..09dbc5596 100644
+--- a/sdk/common/src/main/java/io/opentelemetry/sdk/common/internal/StandardComponentId.java
++++ b/sdk/common/src/main/java/io/opentelemetry/sdk/common/internal/StandardComponentId.java
+@@ -21,12 +21,15 @@ public class StandardComponentId extends ComponentId.Lazy {
+     OTLP_GRPC_SPAN_EXPORTER("otlp_grpc_span_exporter", Signal.SPAN),
+     OTLP_HTTP_SPAN_EXPORTER("otlp_http_span_exporter", Signal.SPAN),
+     OTLP_HTTP_JSON_SPAN_EXPORTER("otlp_http_json_span_exporter", Signal.SPAN),
++    OTLP_ZEROBUS_SPAN_EXPORTER("otlp_zerobus_span_exporter", Signal.SPAN),
+     OTLP_GRPC_LOG_EXPORTER("otlp_grpc_log_exporter", Signal.LOG),
+     OTLP_HTTP_LOG_EXPORTER("otlp_http_log_exporter", Signal.LOG),
+     OTLP_HTTP_JSON_LOG_EXPORTER("otlp_http_json_log_exporter", Signal.LOG),
++    OTLP_ZEROBUS_LOG_EXPORTER("otlp_zerobus_log_exporter", Signal.LOG),
+     OTLP_GRPC_METRIC_EXPORTER("otlp_grpc_metric_exporter", Signal.METRIC),
+     OTLP_HTTP_METRIC_EXPORTER("otlp_http_metric_exporter", Signal.METRIC),
+     OTLP_HTTP_JSON_METRIC_EXPORTER("otlp_http_json_metric_exporter", Signal.METRIC),
++    OTLP_ZEROBUS_METRIC_EXPORTER("otlp_zerobus_metric_exporter", Signal.METRIC),
+     ZIPKIN_HTTP_SPAN_EXPORTER("zipkin_http_span_exporter", Signal.SPAN),
+     /**
+      * Has the same semconv attribute value as ZIPKIN_HTTP_SPAN_EXPORTER, but we still use a
+@@ -34,7 +37,8 @@ public class StandardComponentId extends ComponentId.Lazy {
+      */
+     ZIPKIN_HTTP_JSON_SPAN_EXPORTER("zipkin_http_span_exporter", Signal.SPAN),
+ 
+-    OTLP_GRPC_PROFILES_EXPORTER("TBD", Signal.PROFILE); // TODO: not yet standardized in semconv
++    OTLP_GRPC_PROFILES_EXPORTER("TBD", Signal.PROFILE), // TODO: not yet standardized in semconv
++    OTLP_ZEROBUS_PROFILES_EXPORTER("TBD", Signal.PROFILE); // TODO: not yet standardized in semconv
+ 
+     final String value;
+     private final Signal signal;
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index e0ee12e8f..a6065dd04 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -45,6 +45,7 @@ include(":exporters:logging")
+ include(":exporters:logging-otlp")
+ include(":exporters:otlp:all")
+ include(":exporters:otlp:common")
++include(":exporters:otlp:zerobus")
+ include(":exporters:otlp:profiles")
+ include(":exporters:otlp:testing-internal")
+ include(":exporters:prometheus")

@@ -1,0 +1,45 @@
+flowchart LR
+  %% Simple view: Databricks libraries start instrumentation, OTel data is routed out.
+
+  subgraph Runtime["Databricks runtime"]
+    Base["<b>Base environment</b><br/>installs pyspark-otel before jobs start"]
+    Hook["<b>Startup hook</b><br/>turns instrumentation on"]
+    Job["<b>Notebook or Python job</b><br/>runs normally"]
+  end
+
+  subgraph Capture["Telemetry capture"]
+    Auto["<b>Automatic Spark telemetry</b><br/>queries, streaming, UDF context"]
+    Manual["<b>Optional app telemetry</b><br/>custom spans, metrics, logs"]
+    OTel["<b>OpenTelemetry data</b><br/>logs, metrics, traces<br/>with Databricks IDs"]
+  end
+
+  Route["<b>Routing settings</b><br/>choose the destination<br/>choose whether bad config warns or fails the job"]
+  Destination["<b>Telemetry destination</b><br/>CloudWatch, ZeroBus,<br/>or any OTLP endpoint"]
+
+  Base --> Hook --> Job
+  Job --> Auto --> OTel
+  Job --> Manual --> OTel
+  OTel --> Route --> Destination
+
+  NoCode["<b>Important</b><br/>baseline capture can start without changing workload code"]
+  BusinessContext["<b>Important</b><br/>manual calls add business context the platform cannot infer"]
+  Secrets["<b>Security</b><br/>wheels should contain names and endpoints, not long-lived secrets"]
+  Legend["<b>Color key</b><br/>blue = Databricks runtime<br/>green = telemetry<br/>orange = destination<br/>dashed = note"]
+
+  NoCode -.-> Hook
+  BusinessContext -.-> Manual
+  Secrets -.-> Route
+  Legend -.-> Runtime
+
+  classDef runtime fill:#e8f2ff,stroke:#1f5f99,stroke-width:1.6px,color:#102a43;
+  classDef telemetry fill:#e9f7ef,stroke:#257a4a,stroke-width:1.6px,color:#102a43;
+  classDef destination fill:#fff3df,stroke:#b76100,stroke-width:1.6px,color:#102a43;
+  classDef note fill:#f7f7f7,stroke:#707070,stroke-dasharray:5 5,color:#1a202c;
+
+  class Base,Hook,Job runtime;
+  class Auto,Manual,OTel,Route telemetry;
+  class Destination destination;
+  class NoCode,BusinessContext,Secrets,Legend note;
+
+  style Runtime fill:#f8fbff,stroke:#1f5f99,stroke-width:1.2px
+  style Capture fill:#f6fff9,stroke:#257a4a,stroke-width:1.2px

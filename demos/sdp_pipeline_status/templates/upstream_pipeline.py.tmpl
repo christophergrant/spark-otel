@@ -1,0 +1,60 @@
+# Databricks notebook source
+# MAGIC %pip install ${wheel_volume_path}
+
+# COMMAND ----------
+
+from pyspark import pipelines as dp
+from pyspark.sql.functions import expr, to_timestamp
+from pyspark.sql.types import LongType, StringType, StructField, StructType
+
+from pyspark_otel import instrument_sdp, instrument_streaming
+
+OTLP_ENDPOINT = "${otlp_endpoint}"
+INPUT_PATH = "${input_path}"
+TABLE_NAME = "${upstream_table_name}"
+SERVICE_NAME = "${upstream_service_name}"
+
+instrument_sdp(
+    endpoint=OTLP_ENDPOINT,
+    service_name=SERVICE_NAME,
+    traces_table="${traces_table}",
+    metrics_table="${metrics_table}",
+)
+
+instrument_streaming(
+    spark,
+    endpoint=OTLP_ENDPOINT,
+    service_name=SERVICE_NAME,
+    traces_table="${traces_table}",
+    logs_table="${logs_table}",
+    metrics_table="${metrics_table}",
+    create_tables=False,
+    emit_spans=False,
+)
+
+schema = StructType(
+    [
+        StructField("id", LongType(), True),
+        StructField("event_ts", StringType(), True),
+        StructField("ingest_ts", StringType(), True),
+        StructField("processed_ts", StringType(), True),
+        StructField("payload", StringType(), True),
+    ]
+)
+
+
+@dp.table(name=TABLE_NAME)
+def ${upstream_function_name}():
+    df = (
+        spark.readStream.schema(schema).json(INPUT_PATH)
+        .withColumn("event_ts", to_timestamp("event_ts"))
+        .withColumn("ingest_ts", to_timestamp("ingest_ts"))
+        .withColumn("processed_ts", to_timestamp("processed_ts"))
+    )
+
+    return df.observe(
+        "ts_medians",
+        expr("percentile_approx(cast(event_ts as bigint), 0.5, 10000)").alias("median_event_ts_epoch"),
+        expr("percentile_approx(cast(ingest_ts as bigint), 0.5, 10000)").alias("median_ingest_ts_epoch"),
+        expr("percentile_approx(cast(processed_ts as bigint), 0.5, 10000)").alias("median_processed_ts_epoch"),
+    )

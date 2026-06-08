@@ -1,0 +1,161 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pyspark-otel"
+version = "0.1.0"
+description = "OpenTelemetry instrumentation for PySpark traces, metrics, and logs across Databricks compute"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "LicenseRef-Databricks"
+authors = [
+    {name = "Chris Grant", email = "christophergrant@users.noreply.github.com"},
+]
+keywords = ["opentelemetry", "pyspark", "spark", "databricks", "observability", "tracing"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: Other/Proprietary License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: System :: Monitoring",
+    "Typing :: Typed",
+]
+dependencies = [
+    "opentelemetry-api>=1.20,<2.0",
+    "opentelemetry-sdk>=1.20,<2.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.20,<2.0",
+    "tomli>=1.1; python_version < '3.11'",
+]
+
+[project.urls]
+Homepage = "https://github.com/christophergrant/spark-otel"
+Documentation = "https://github.com/christophergrant/spark-otel/tree/main/python/docs"
+Source = "https://github.com/christophergrant/spark-otel/tree/main/python"
+Issues = "https://github.com/christophergrant/spark-otel/issues"
+
+[project.entry-points.opentelemetry_resource_detector]
+databricks = "pyspark_otel.resource:DatabricksResourceDetector"
+
+[project.optional-dependencies]
+grpc = [
+    "opentelemetry-exporter-otlp-proto-grpc>=1.20,<2.0",
+]
+zerobus = [
+    "databricks-zerobus-ingest-sdk>=1.2.0,<2.0",
+]
+databricks = [
+    "databricks-sdk>=0.20",
+]
+spark = [
+    "pyspark>=3.5,<5",
+]
+connect = [
+    "databricks-connect>=16.0",
+    "databricks-sdk>=0.20",
+]
+all-exporters = [
+    "databricks-zerobus-ingest-sdk>=1.2.0,<2.0",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.20,<2.0",
+]
+all = [
+    "databricks-sdk>=0.20",
+    "databricks-zerobus-ingest-sdk>=1.2.0,<2.0",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.20,<2.0",
+]
+
+[dependency-groups]
+test = [
+    "pytest>=7.0",
+    "grpcio>=1.50",
+    "opentelemetry-api>=1.20,<2.0",
+    "opentelemetry-sdk>=1.20,<2.0",
+]
+integration = [
+    "pytest>=7.0",
+    "pyspark>=3.5,<5",
+    "opentelemetry-api>=1.20,<2.0",
+    "opentelemetry-sdk>=1.20,<2.0",
+]
+databricks = [
+    "pytest>=7.0",
+    "databricks-connect>=16.0",
+    "databricks-labs-pytester>=0.4",
+    "databricks-sdk>=0.20",
+    "opentelemetry-api>=1.20,<2.0",
+    "opentelemetry-sdk>=1.20,<2.0",
+]
+tools = [
+    "databricks-sdk>=0.20",
+    "mcp>=1.6,<2.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["pyspark_otel"]
+
+[tool.hatch.build.targets.sdist]
+exclude = [
+    "/dist",
+    "/dist-*",
+    "/.venv*",
+    "/ARCHITECTURE.md",
+    "/uv.lock",
+    "/tests",
+    "/tools",
+    "/scripts",
+    "/release_gate",
+    "/packages",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+extend-exclude = [
+    "examples/**",
+    "release_gate/**",
+    "scripts/**",
+    "packages/**/build/**",
+    "packages/**/dist*/**",
+    "packages/**/*.egg-info/**",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP"]
+ignore = ["UP038"]
+
+[tool.ty.environment]
+python-version = "3.10"
+
+[tool.ty.src]
+exclude = [
+    "examples/**",
+    "release_gate/**",
+    "scripts/**",
+    "packages/**/build/**",
+    "packages/**/dist*/**",
+    "packages/**/*.egg-info/**",
+]
+
+[tool.ty.rules]
+unresolved-import = "ignore"
+call-non-callable = "ignore"
+invalid-assignment = "warn"
+invalid-argument-type = "warn"
+invalid-method-override = "warn"
+invalid-return-type = "warn"
+missing-argument = "warn"
+unknown-argument = "warn"
+unresolved-attribute = "warn"
+unsupported-operator = "warn"
+
+[tool.pytest.ini_options]
+markers = [
+    "integration: local integration tests requiring optional runtime dependencies such as PySpark",
+    "databricks: Databricks integration tests requiring cluster + pytester",
+]
+testpaths = ["tests"]
+addopts = "-m 'not integration and not databricks'"

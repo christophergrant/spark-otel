@@ -1,0 +1,13 @@
+command:
+  - python
+  - app.py
+
+env:
+  - name: OTEL_CATALOG
+    value: main
+  - name: OTEL_SCHEMA
+    value: otel
+  - name: OTEL_SERVICE_NAME
+    value: oteldemoapps
+  - name: PYSPARK_OTEL_WHEEL_PATH
+    value: /Workspace/Shared/wheels/pyspark_otel-0.1.0-py3-none-any.whl

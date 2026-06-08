@@ -1,0 +1,42 @@
+flowchart LR
+  %% Simple CloudWatch export path.
+
+  Signals["<b>OpenTelemetry data</b><br/>from the Databricks workload<br/>logs today, metrics/traces later"]
+  Exporter["<b>CloudWatch exporter</b><br/>signs each request<br/>sends directly to AWS"]
+  Auth["<b>Runtime credential handoff</b><br/>UC service credential lets Databricks<br/>assume the customer's AWS role"]
+
+  subgraph AWS["Customer AWS account, same region"]
+    Endpoint["<b>CloudWatch OTLP endpoints</b><br/>logs, metrics, traces"]
+    Storage["<b>CloudWatch storage</b><br/>log groups, metrics, traces"]
+    Alerts["<b>Customer alert routing</b><br/>alarms, EventBridge, SNS, SIEM"]
+    Archive["<b>Optional immutable copy</b><br/>S3 Object Lock / WORM"]
+  end
+
+  Signals --> Exporter --> Auth --> Endpoint --> Storage --> Alerts
+  Storage -.-> Archive
+
+  Proven["<b>Current proof point</b><br/>Python logs landed in CloudWatch Logs"]
+  Later["<b>Not yet proven</b><br/>CloudWatch metrics and traces from this path"]
+  Risk["<b>Production checks still needed</b><br/>throttling, retry behavior,<br/>drop rate, latency, alert timing"]
+  Secret["<b>Security</b><br/>no AWS keys in code or wheels<br/>temporary credentials are resolved at runtime"]
+  Legend["<b>Color key</b><br/>blue = Databricks runtime<br/>green = credential handoff<br/>orange = customer AWS<br/>red = open risk"]
+
+  Proven -.-> Signals
+  Later -.-> Signals
+  Risk -.-> Exporter
+  Secret -.-> Auth
+  Legend -.-> AWS
+
+  classDef runtime fill:#e8f2ff,stroke:#1f5f99,stroke-width:1.6px,color:#102a43;
+  classDef auth fill:#e9f7ef,stroke:#257a4a,stroke-width:1.6px,color:#102a43;
+  classDef aws fill:#fff3df,stroke:#b76100,stroke-width:1.6px,color:#102a43;
+  classDef note fill:#f7f7f7,stroke:#707070,stroke-dasharray:5 5,color:#1a202c;
+  classDef risk fill:#fff0f0,stroke:#c53030,stroke-width:1.8px,color:#1a202c;
+
+  class Signals,Exporter runtime;
+  class Auth auth;
+  class Endpoint,Storage,Alerts,Archive aws;
+  class Proven,Later,Secret,Legend note;
+  class Risk risk;
+
+  style AWS fill:#fffaf1,stroke:#b76100,stroke-width:1.2px

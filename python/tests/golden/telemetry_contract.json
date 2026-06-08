@@ -1,0 +1,113 @@
+{
+  "auto_sql_span": {
+    "attributes": {
+      "db.query.text": "SELECT 1 AS value"
+    },
+    "name": "spark.sql"
+  },
+  "log_export_volume_record": {
+    "attributes": {
+      "code.filepath": "job.py",
+      "code.function": "main",
+      "code.lineno": 42,
+      "logger.name": "customer.job",
+      "process.pid": 123,
+      "thread.id": 456,
+      "thread.name": "MainThread"
+    },
+    "body": "job failed",
+    "resource": {
+      "service.name": "spark-test"
+    },
+    "severity_number": 40,
+    "severity_text": "ERROR",
+    "span_id": null,
+    "trace_flags": null,
+    "trace_id": null
+  },
+  "sdp_event_log": {
+    "attributes": {
+      "sdp.event.type": "flow_progress",
+      "sdp.flow.name": "catalog.schema.flow",
+      "sdp.pipeline.id": "pipe-abc",
+      "sdp.pipeline.name": "orders-pipeline",
+      "sdp.update.id": "upd-1"
+    },
+    "severity_text": "ERROR"
+  },
+  "schema_version": 1,
+  "streaming_metrics": {
+    "gauge_names": [
+      "spark.streaming.input_rows_per_second",
+      "spark.streaming.observed_metric",
+      "spark.streaming.processed_rows_per_second",
+      "spark.streaming.source.input_rows_per_second",
+      "spark.streaming.source.offset_lag",
+      "spark.streaming.state.memory_used",
+      "spark.streaming.state.rows_total",
+      "spark.streaming.watermark_delay"
+    ],
+    "histogram_records": {
+      "spark.streaming.batch_duration": [
+        {
+          "attributes": {
+            "spark.streaming.query.id": "query-1",
+            "spark.streaming.query.name": "orders",
+            "spark.streaming.query.run_id": "run-1"
+          },
+          "value": 1200.0
+        }
+      ]
+    },
+    "counter_records": {
+      "spark.streaming.sink.output_rows": [
+        {
+          "attributes": {
+            "spark.streaming.query.id": "query-1",
+            "spark.streaming.sink.description": "MemorySink"
+          },
+          "value": 15
+        }
+      ],
+      "spark.streaming.source.input_rows": [
+        {
+          "attributes": {
+            "spark.streaming.query.id": "query-1",
+            "spark.streaming.source.description": "KafkaV2[Subscribe[orders]]"
+          },
+          "value": 15
+        }
+      ],
+      "spark.streaming.state.rows_dropped_by_watermark": [
+        {
+          "attributes": {
+            "spark.streaming.query.id": "query-1",
+            "spark.streaming.query.name": "orders",
+            "spark.streaming.query.run_id": "run-1"
+          },
+          "value": 2
+        }
+      ],
+      "spark.streaming.state.rows_updated": [
+        {
+          "attributes": {
+            "spark.streaming.query.id": "query-1",
+            "spark.streaming.query.name": "orders",
+            "spark.streaming.query.run_id": "run-1"
+          },
+          "value": 5
+        }
+      ]
+    }
+  },
+  "validation_no_endpoint": {
+    "auth_ok": false,
+    "endpoint": "",
+    "endpoint_ok": false,
+    "errors": [
+      "No OTLP endpoint configured. Set endpoint=, spark.otel.exporter.otlp.endpoint, or run on Databricks for auto-detection."
+    ],
+    "ok": false,
+    "tables": {}
+  }
+}

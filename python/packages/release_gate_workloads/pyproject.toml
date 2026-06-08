@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyspark_otel_release_gate_workloads"
+version = "0.1.0"
+description = "Python wheel task workloads for the pyspark-otel release gate"
+requires-python = ">=3.10"
+
+[project.scripts]
+pure_autostart_wheel = "pyspark_otel_release_gate_workloads.pure_autostart:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
